@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>บริหารจัดการผู้ใช้งาน - ระบบสแกนใบหน้า</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <style>
+    body { background-color: #f4f6f9; font-family: 'Sarabun', sans-serif; }
+  </style>
+</head>
+<body>
+
+  <!-- Navbar -->
+  <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm mb-4">
+    <div class="container">
+      <a class="navbar-brand fw-bold" href="#"><i class="bi bi-person-bounding-box me-2"></i>ระบบจัดการสแกนใบหน้า</a>
+      <div class="ms-auto d-flex gap-2">
+        <a href="scan.html" target="_blank" class="btn btn-outline-info btn-sm text-white border-info">เปิดจอสแกน</a>
+        <a href="register.html" class="btn btn-outline-light btn-sm">ลงทะเบียนใหม่</a>
+        <a href="manage_users.html" class="btn btn-light btn-sm fw-bold">บริหารจัดการ User</a>
+        <a href="dashboard.html" class="btn btn-outline-light btn-sm">Dashboard</a>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container pb-5">
+    <div class="card shadow-sm border-0">
+      <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h5 class="mb-0 fw-bold text-primary"><i class="bi bi-people-fill me-2"></i>รายชื่อผู้ใช้งานในระบบ</h5>
+        <div class="d-flex gap-2">
+          <button class="btn btn-outline-primary btn-sm" onclick="loadUsers()">
+            <i class="bi bi-arrow-clockwise me-1"></i>รีเฟรชข้อมูล
+          </button>
+          <a href="register.html" class="btn btn-success btn-sm">
+            <i class="bi bi-plus-lg me-1"></i>เพิ่มผู้ใช้งานใหม่
+          </a>
+        </div>
+      </div>
+
+      <div class="card-body">
+        <!-- ช่องค้นหาและตัวกรอง -->
+        <div class="row g-2 mb-3">
+          <div class="col-md-6">
+            <div class="input-group">
+              <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+              <input type="text" id="searchInput" class="form-control" placeholder="ค้นหาด้วยรหัสนักศึกษา หรือ ชื่อ-นามสกุล..." onkeyup="filterTable()">
+            </div>
+          </div>
+          <div class="col-md-4">
+            <select id="deptFilter" class="form-select" onchange="filterTable()">
+              <option value="">-- ทุกแผนกวิชา --</option>
+              <option value="เทคโนโลยีธุรกิจดิจิทัล">เทคโนโลยีธุรกิจดิจิทัล</option>
+              <option value="การโรงแรม">การโรงแรม</option>
+              <option value="การบัญชี">การบัญชี</option>
+              <option value="ช่างไฟฟ้ากำลัง">ช่างไฟฟ้ากำลัง</option>
+              <option value="อิเล็กทรอนิกส์">อิเล็กทรอนิกส์</option>
+            </select>
+          </div>
+          <div class="col-md-2 text-end align-self-center">
+            <span class="text-muted small">ทั้งหมด <strong id="totalCount">0</strong> คน</span>
+          </div>
+        </div>
+
+        <!-- ตารางแสดงข้อมูล -->
+        <div class="table-responsive">
+          <table class="table table-hover align-middle border">
+            <thead class="table-light">
+              <tr>
+                <th>รหัสนักศึกษา</th>
+                <th>ชื่อ - นามสกุล</th>
+                <th>แผนกวิชา</th>
+                <th>ระดับชั้น</th>
+                <th class="text-center">อัตลักษณ์ใบหน้า</th>
+                <th class="text-center">สถานะ</th>
+                <th class="text-center">จัดการ</th>
+              </tr>
+            </thead>
+            <tbody id="userTableBody">
+              <tr>
+                <td colspan="7" class="text-center py-4 text-muted">
+                  <div class="spinner-border spinner-border-sm text-primary me-2"></div>กำลังโหลดข้อมูลจากฐานข้อมูล...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal สำหรับแก้ไขข้อมูล User -->
+  <div class="modal fade" id="editUserModal" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square me-2"></i>แก้ไขข้อมูลผู้ใช้งาน</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <form id="editUserForm">
+          <div class="modal-body">
+            <div class="mb-3">
+              <label class="form-label fw-bold">รหัสนักศึกษา (แก้ไขไม่ได้)</label>
+              <input type="text" id="edit_user_id" class="form-control bg-light" readonly>
+            </div>
+            <div class="row mb-3">
+              <div class="col-4">
+                <label class="form-label fw-bold">คำนำหน้า</label>
+                <select id="edit_prefix" class="form-select">
+                  <option value="นาย">นาย</option>
+                  <option value="นางสาว">นางสาว</option>
+                  <option value="นาง">นาง</option>
+                  <option value="อาจารย์">อาจารย์</option>
+                </select>
+              </div>
+              <div class="col-8">
+                <label class="form-label fw-bold">ชื่อ - นามสกุล</label>
+                <input type="text" id="edit_full_name" class="form-control" required>
+              </div>
+            </div>
+            <div class="mb-3">
+              <label class="form-label fw-bold">แผนกวิชา</label>
+              <select id="edit_department" class="form-select" required>
+                <option value="เทคโนโลยีธุรกิจดิจิทัล">เทคโนโลยีธุรกิจดิจิทัล</option>
+                <option value="การโรงแรม">การโรงแรม</option>
+                <option value="การบัญชี">การบัญชี</option>
+                <option value="ช่างไฟฟ้ากำลัง">ช่างไฟฟ้ากำลัง</option>
+                <option value="อิเล็กทรอนิกส์">อิเล็กทรอนิกส์</option>
+              </select>
+            </div>
+            <div class="row mb-3">
+              <div class="col-6">
+                <label class="form-label fw-bold">ระดับชั้น / ห้อง</label>
+                <input type="text" id="edit_class_group" class="form-control" required>
+              </div>
+              <div class="col-6">
+                <label class="form-label fw-bold">สถานะการใช้งาน</label>
+                <select id="edit_status" class="form-select">
+                  <option value="Active">Active (ใช้งานปกติ)</option>
+                  <option value="Inactive">Inactive (ระงับสิทธิ์)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">ยกเลิก</button>
+            <button type="submit" class="btn btn-primary fw-bold">บันทึกการแก้ไข</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    // URL ของ Google Apps Script Web App
+    const GAS_URL = "https://script.google.com/macros/s/AKfycbxTWhyj2sIQ1IH2BFSkRT3dwzmmRu8hUAD2z3ShfGcbLZonXOzuvMcoMw8zztof-62u/exec";
+
+    let allUsers = [];
+    const editModal = new bootstrap.Modal(document.getElementById('editUserModal'));
+
+    // 1. ดึงข้อมูล User ทั้งหมดจาก GAS (ตรงกับ action=getAllUsers ใน Code.gs)
+    async function loadUsers() {
+      const tbody = document.getElementById('userTableBody');
+      tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-primary me-2"></div>กำลังโหลดข้อมูล...</td></tr>';
+
+      try {
+        const response = await fetch(`${GAS_URL}?action=getAllUsers`);
+        const result = await response.json();
+
+        if (result.status === 'success') {
+          allUsers = result.data || [];
+          syncDepartmentOptions(allUsers);
+          filterTable();
+        } else {
+          tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger py-4">โหลดข้อมูลไม่สำเร็จ: ${result.message || ''}</td></tr>`;
+        }
+      } catch (error) {
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-danger py-4">ไม่สามารถเชื่อมต่อกับ Google Apps Script ได้</td></tr>';
+        console.error(error);
+      }
+    }
+
+    // เพิ่มแผนกวิชาจากฐานข้อมูลเข้าตัวเลือกอัตโนมัติ (กรณีมีแผนกนอกเหนือจากค่าเริ่มต้น)
+    function syncDepartmentOptions(users) {
+      const filterSelect = document.getElementById('deptFilter');
+      const editSelect = document.getElementById('edit_department');
+      const existingDepts = new Set(Array.from(editSelect.options).map(o => o.value));
+
+      users.forEach(u => {
+        if (u.department && !existingDepts.has(u.department)) {
+          existingDepts.add(u.department);
+          filterSelect.add(new Option(u.department, u.department));
+          editSelect.add(new Option(u.department, u.department));
+        }
+      });
+    }
+
+    // 2. แสดงข้อมูลลงตาราง
+    function renderTable(users) {
+      const tbody = document.getElementById('userTableBody');
+      document.getElementById('totalCount').innerText = users.length;
+
+      if (users.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">ไม่พบข้อมูลผู้ใช้งาน</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = users.map(user => {
+        let faceCount = 0;
+        try {
+          const parsed = typeof user.face_descriptor === 'string'
+            ? JSON.parse(user.face_descriptor)
+            : user.face_descriptor;
+          faceCount = Array.isArray(parsed) ? parsed.length : 0;
+        } catch (e) { faceCount = 0; }
+
+        const statusBadge = user.status === 'Active'
+          ? '<span class="badge bg-success">Active</span>'
+          : '<span class="badge bg-secondary">Inactive</span>';
+
+        return `
+          <tr>
+            <td class="fw-bold">${user.user_id}</td>
+            <td>${user.prefix || ''}${user.full_name}</td>
+            <td>${user.department}</td>
+            <td>${user.class_group || '-'}</td>
+            <td class="text-center">
+              <span class="badge bg-info text-dark"><i class="bi bi-person-check me-1"></i>${faceCount} มุม</span>
+            </td>
+            <td class="text-center">${statusBadge}</td>
+            <td class="text-center">
+              <button class="btn btn-warning btn-sm me-1" onclick="openEditModal('${user.user_id}')" title="แก้ไข">
+                <i class="bi bi-pencil-fill"></i>
+              </button>
+              <button class="btn btn-danger btn-sm" onclick="deleteUser('${user.user_id}', '${user.full_name}')" title="ลบ">
+                <i class="bi bi-trash-fill"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // 3. ค้นหาและกรองข้อมูลในตาราง
+    function filterTable() {
+      const keyword = document.getElementById('searchInput').value.toLowerCase();
+      const dept = document.getElementById('deptFilter').value;
+
+      const filtered = allUsers.filter(u => {
+        const matchText = String(u.user_id).toLowerCase().includes(keyword) ||
+                          String(u.full_name).toLowerCase().includes(keyword);
+        const matchDept = dept === "" || u.department === dept;
+        return matchText && matchDept;
+      });
+
+      renderTable(filtered);
+    }
+
+    // 4. เปิด Modal แก้ไขข้อมูล
+    function openEditModal(userId) {
+      const user = allUsers.find(u => String(u.user_id) === String(userId));
+      if (!user) return;
+
+      document.getElementById('edit_user_id').value = user.user_id;
+      document.getElementById('edit_prefix').value = user.prefix || 'นาย';
+      document.getElementById('edit_full_name').value = user.full_name;
+      document.getElementById('edit_department').value = user.department;
+      document.getElementById('edit_class_group').value = user.class_group || '';
+      document.getElementById('edit_status').value = user.status || 'Active';
+
+      editModal.show();
+    }
+
+    // บันทึกการแก้ไขข้อมูลส่งไป GAS
+    document.getElementById('editUserForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      const payload = {
+        action: "updateUser",
+        user_id: document.getElementById('edit_user_id').value,
+        prefix: document.getElementById('edit_prefix').value,
+        full_name: document.getElementById('edit_full_name').value.trim(),
+        department: document.getElementById('edit_department').value,
+        class_group: document.getElementById('edit_class_group').value.trim(),
+        status: document.getElementById('edit_status').value
+      };
+
+      Swal.fire({ title: 'กำลังอัปเดตข้อมูล...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+      try {
+        const res = await fetch(GAS_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        const result = await res.json();
+
+        if (result.status === 'success') {
+          editModal.hide();
+          Swal.fire('สำเร็จ', 'อัปเดตข้อมูลผู้ใช้งานเรียบร้อยแล้ว', 'success');
+          loadUsers();
+        } else {
+          Swal.fire('ผิดพลาด', result.message, 'error');
+        }
+      } catch (err) {
+        Swal.fire('เชื่อมต่อล้มเหลว', 'ไม่สามารถติดต่อเซิร์ฟเวอร์ได้', 'error');
+      }
+    });
+
+    // 5. ลบผู้ใช้งาน
+    function deleteUser(userId, fullName) {
+      Swal.fire({
+        title: 'ยืนยันการลบข้อมูล?',
+        text: `คุณต้องการลบข้อมูลของ "${fullName}" (${userId}) ใช่หรือไม่?`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#d33',
+        cancelButtonColor: '#6c757d',
+        confirmButtonText: 'ใช่, ลบเลย',
+        cancelButtonText: 'ยกเลิก'
+      }).then(async (result) => {
+        if (result.isConfirmed) {
+          Swal.fire({ title: 'กำลังลบข้อมูล...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+          try {
+            const res = await fetch(GAS_URL, {
+              method: 'POST',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify({ action: "deleteUser", user_id: userId })
+            });
+            const data = await res.json();
+            if (data.status === 'success') {
+              Swal.fire('ลบสำเร็จ!', 'ลบข้อมูลผู้ใช้งานเรียบร้อยแล้ว', 'success');
+              loadUsers();
+            } else {
+              Swal.fire('ผิดพลาด', data.message, 'error');
+            }
+          } catch (err) {
+            Swal.fire('เชื่อมต่อล้มเหลว', 'ไม่สามารถลบข้อมูลได้', 'error');
+          }
+        }
+      });
+    }
+
+    // โหลดข้อมูลทันทีเมื่อเปิดหน้าเว็บ
+    loadUsers();
+  </script>
+</body>
+</html>

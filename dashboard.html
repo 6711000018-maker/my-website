@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard สรุปผลเข้า-ออกวิทยาลัย</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    body {
+      background-color: #f1f5f9;
+      font-family: 'Sarabun', sans-serif;
+      color: #1e293b;
+    }
+    .navbar-custom {
+      background: linear-gradient(90deg, #0d253f 0%, #153b64 100%);
+    }
+    .stat-card {
+      border: none;
+      border-radius: 16px;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .stat-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 10px 20px rgba(0,0,0,0.08) !important;
+    }
+    .stat-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.6rem;
+    }
+    .content-card {
+      border: none;
+      border-radius: 16px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.04);
+    }
+    .table thead th {
+      background-color: #f8fafc;
+      color: #475569;
+      font-weight: 700;
+      border-bottom: 2px solid #e2e8f0;
+      white-space: nowrap;
+    }
+    .table tbody td {
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- แถบเมนูนำทาง -->
+  <nav class="navbar navbar-expand-lg navbar-dark navbar-custom shadow-sm sticky-top">
+    <div class="container-fluid px-4">
+      <a class="navbar-brand fw-bold fs-4" href="#">
+        <i class="bi bi-bar-chart-line-fill text-info me-2"></i>ระบบรายงานการเข้า-ออกวิทยาลัย
+      </a>
+      <div class="d-flex gap-2">
+        <a href="scan.html" target="_blank" class="btn btn-outline-info btn-sm">
+          <i class="bi bi-camera-video me-1"></i>เปิดจอสแกน (Kiosk)
+        </a>
+        <a href="register.html" class="btn btn-outline-light btn-sm">
+          <i class="bi bi-person-plus me-1"></i>ลงทะเบียนใบหน้า
+        </a>
+        <button class="btn btn-info btn-sm fw-bold text-dark" onclick="fetchDashboardData(true)">
+          <i class="bi bi-arrow-clockwise me-1"></i>รีเฟรชข้อมูล
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container-fluid px-4 py-4">
+
+    <!-- แถบตัวกรองข้อมูล -->
+    <div class="card content-card mb-4">
+      <div class="card-body">
+        <div class="row g-3 align-items-end">
+          <div class="col-md-3">
+            <label class="form-label fw-bold text-secondary small mb-1">เลือกวันที่แสดงผล</label>
+            <input type="date" id="filterDate" class="form-control" onchange="applyFilters()">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label fw-bold text-secondary small mb-1">แผนกวิชา</label>
+            <select id="filterDept" class="form-select" onchange="applyFilters()">
+              <option value="ALL">ทุกแผนกวิชา</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label fw-bold text-secondary small mb-1">รอบการสแกน (เข้า / ออก)</label>
+            <select id="filterScanType" class="form-select" onchange="applyFilters()">
+              <option value="ALL">ทั้งหมด (เข้าวิทยาลัย + ออกวิทยาลัย)</option>
+              <option value="เข้าวิทยาลัย">เฉพาะรอบเข้าวิทยาลัย (ก่อน 16:00 น.)</option>
+              <option value="ออกวิทยาลัย">เฉพาะรอบออกวิทยาลัย (ตั้งแต่ 16:00 น.)</option>
+            </select>
+          </div>
+          <div class="col-md-3 d-flex gap-2">
+            <button class="btn btn-outline-secondary w-50" onclick="resetFilters()">
+              <i class="bi bi-x-circle me-1"></i>ล้างตัวกรอง
+            </button>
+            <button class="btn btn-success w-50 fw-bold" onclick="exportToCSV()">
+              <i class="bi bi-file-earmark-excel me-1"></i>ส่งออก CSV
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- การ์ดสรุปยอด 4 ช่อง (เข้าปกติ / เข้าสาย / ออกวิทยาลัย / ผู้ลงทะเบียนทั้งหมด) -->
+    <div class="row g-3 mb-4">
+      <div class="col-sm-6 col-xl-3">
+        <div class="card stat-card shadow-sm h-100">
+          <div class="card-body d-flex align-items-center justify-content-between">
+            <div>
+              <div class="text-secondary fw-semibold">เข้าวิทยาลัย (ปกติ)</div>
+              <div class="fs-2 fw-bold text-success mt-1" id="countOnTime">0</div>
+              <div class="small text-muted">สแกนก่อนเวลา 08:00 น.</div>
+            </div>
+            <div class="stat-icon bg-success bg-opacity-10 text-success">
+              <i class="bi bi-box-arrow-in-right"></i>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-sm-6 col-xl-3">
+        <div class="card stat-card shadow-sm h-100">
+          <div class="card-body d-flex align-items-center justify-content-between">
+            <div>
+              <div class="text-secondary fw-semibold">เข้าวิทยาลัย (สาย)</div>
+              <div class="fs-2 fw-bold text-warning mt-1" id="countLate">0</div>
+              <div class="small text-muted">สแกนหลัง 08:00 – 15:59 น.</div>
+            </div>
+            <div class="stat-icon bg-warning bg-opacity-10 text-warning">
+              <i class="bi bi-clock-history"></i>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-sm-6 col-xl-3">
+        <div class="card stat-card shadow-sm h-100">
+          <div class="card-body d-flex align-items-center justify-content-between">
+            <div>
+              <div class="text-secondary fw-semibold">สแกนออกวิทยาลัย</div>
+              <div class="fs-2 fw-bold text-info mt-1" id="countCheckOut">0</div>
+              <div class="small text-muted">สแกนตั้งแต่ 16:00 น. เป็นต้นไป</div>
+            </div>
+            <div class="stat-icon bg-info bg-opacity-10 text-info">
+              <i class="bi bi-box-arrow-right"></i>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-sm-6 col-xl-3">
+        <div class="card stat-card shadow-sm h-100">
+          <div class="card-body d-flex align-items-center justify-content-between">
+            <div>
+              <div class="text-secondary fw-semibold">ผู้ลงทะเบียนทั้งหมด</div>
+              <div class="fs-2 fw-bold text-primary mt-1" id="countTotalUsers">0</div>
+              <div class="small text-muted">สถานะพร้อมใช้งานในระบบ</div>
+            </div>
+            <div class="stat-icon bg-primary bg-opacity-10 text-primary">
+              <i class="bi bi-people-fill"></i>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ส่วนแสดงกราฟวิเคราะห์ข้อมูล -->
+    <div class="row g-4 mb-4">
+      <div class="col-lg-5">
+        <div class="card content-card h-100">
+          <div class="card-header bg-white border-0 pt-3 pb-0">
+            <h5 class="fw-bold mb-0"><i class="bi bi-pie-chart-fill text-primary me-2"></i>สัดส่วนการเข้า-ออกวิทยาลัย</h5>
+          </div>
+          <div class="card-body d-flex justify-content-center align-items-center" style="min-height: 280px;">
+            <canvas id="summaryPieChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-7">
+        <div class="card content-card h-100">
+          <div class="card-header bg-white border-0 pt-3 pb-0">
+            <h5 class="fw-bold mb-0"><i class="bi bi-bar-chart-fill text-info me-2"></i>สถิติแยกตามแผนกวิชา (เข้าปกติ / เข้าสาย / ออกวิทยาลัย)</h5>
+          </div>
+          <div class="card-body" style="min-height: 280px;">
+            <canvas id="deptBarChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ตารางประวัติการสแกนเข้า-ออกวิทยาลัย -->
+    <div class="card content-card">
+      <div class="card-header bg-white border-0 pt-3 pb-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h5 class="fw-bold mb-0">
+          <i class="bi bi-table text-success me-2"></i>ประวัติการสแกนใบหน้าเข้า-ออกวิทยาลัย
+          <span class="badge bg-secondary ms-2" id="tableRowCount">0 รายการ</span>
+        </h5>
+        <div class="input-group input-group-sm" style="max-width: 280px;">
+          <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
+          <input type="text" id="searchInput" class="form-control" placeholder="ค้นหารหัส หรือ ชื่อ-สกุล..." onkeyup="applyFilters()">
+        </div>
+      </div>
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-hover mb-0">
+            <thead>
+              <tr>
+                <th class="ps-4">วันที่</th>
+                <th>เวลาสแกน</th>
+                <th>รหัสนักศึกษา/บุคลากร</th>
+                <th>ชื่อ - นามสกุล</th>
+                <th>แผนกวิชา</th>
+                <th>ประเภทการสแกน</th>
+                <th>สถานะ</th>
+                <th class="pe-4 text-end">ความแม่นยำ</th>
+              </tr>
+            </thead>
+            <tbody id="logsTableBody">
+              <tr>
+                <td colspan="8" class="text-center py-5 text-muted">
+                  <div class="spinner-border spinner-border-sm text-primary me-2"></div>กำลังโหลดข้อมูลจาก Google Sheets...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // *** วางลิงก์ Web App URL ที่ลงท้ายด้วย /exec ตรงนี้ ***
+    const GAS_URL = "https://script.google.com/macros/s/AKfycbxTWhyj2sIQ1IH2BFSkRT3dwzmmRu8hUAD2z3ShfGcbLZonXOzuvMcoMw8zztof-62u/exec";
+
+    let allLogs = [];
+    let filteredLogs = [];
+    let totalRegisteredUsers = 0;
+    let pieChartInstance = null;
+    let barChartInstance = null;
+
+    // ตั้งค่าวันที่เริ่มต้นเป็นวันนี้
+    function setTodayDate() {
+      const today = new Date().toLocaleDateString('en-CA'); // รูปแบบ YYYY-MM-DD
+      document.getElementById('filterDate').value = today;
+    }
+
+    // ดึงข้อมูลจาก Google Sheets
+    async function fetchDashboardData(showToast = false) {
+      try {
+        // ดึงข้อมูลประวัติการสแกน และรายชื่อผู้ลงทะเบียนพร้อมกัน
+        const [logsRes, usersRes] = await Promise.all([
+          fetch(`${GAS_URL}?action=getScanLogs`),
+          fetch(`${GAS_URL}?action=getActiveFaces`)
+        ]);
+
+        const logsData = await logsRes.json();
+        const usersData = await usersRes.json();
+
+        if (usersData.status === 'success') {
+          totalRegisteredUsers = usersData.data.length;
+        }
+
+        if (logsData.status === 'success') {
+          allLogs = logsData.data || [];
+          populateDepartmentDropdown(allLogs);
+          applyFilters();
+
+          if (showToast) {
+            Swal.fire({
+              toast: true, position: 'top-end', icon: 'success',
+              title: 'อัปเดตข้อมูลล่าสุดเรียบร้อย', showConfirmButton: false, timer: 2000
+            });
+          }
+        } else {
+          throw new Error(logsData.message || "ไม่สามารถดึงข้อมูลได้");
+        }
+      } catch (err) {
+        console.error("Dashboard error:", err);
+        document.getElementById('logsTableBody').innerHTML = `
+          <tr>
+            <td colspan="8" class="text-center py-4 text-danger">
+              <i class="bi bi-exclamation-triangle-fill me-2"></i>เกิดข้อผิดพลาดในการเชื่อมต่อฐานข้อมูล กรุณาตรวจสอบ GAS_URL
+            </td>
+          </tr>
+        `;
+      }
+    }
+
+    // สร้างตัวเลือกแผนกวิชาอัตโนมัติจากข้อมูลที่มี
+    function populateDepartmentDropdown(logs) {
+      const deptSelect = document.getElementById('filterDept');
+      const currentVal = deptSelect.value;
+      const depts = [...new Set(logs.map(item => item.department).filter(Boolean))];
+
+      deptSelect.innerHTML = '<option value="ALL">ทุกแผนกวิชา</option>';
+      depts.forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d;
+        opt.innerText = d;
+        deptSelect.appendChild(opt);
+      });
+
+      if (depts.includes(currentVal)) deptSelect.value = currentVal;
+    }
+
+    // กรองข้อมูลและอัปเดตการ์ด + กราฟ + ตาราง
+    function applyFilters() {
+      const selectedDate = document.getElementById('filterDate').value;
+      const selectedDept = document.getElementById('filterDept').value;
+      const selectedType = document.getElementById('filterScanType').value;
+      const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
+
+      // 1. กรองตามวันที่และแผนกก่อน (เพื่อนำไปนับยอดการ์ดและกราฟรวมของวันนั้น)
+      const baseFiltered = allLogs.filter(item => {
+        const matchDate = !selectedDate || item.scan_date === selectedDate;
+        const matchDept = selectedDept === "ALL" || item.department === selectedDept;
+        return matchDate && matchDept;
+      });
+
+      // นับยอดการ์ดสรุปทั้ง 3 ประเภท
+      let onTimeCount = 0;
+      let lateCount = 0;
+      let checkOutCount = 0;
+
+      baseFiltered.forEach(item => {
+        const isOut = item.scan_type === "ออกวิทยาลัย" || item.status === "ออกวิทยาลัย";
+        if (isOut) {
+          checkOutCount++;
+        } else if (item.status === "สาย") {
+          lateCount++;
+        } else {
+          onTimeCount++;
+        }
+      });
+
+      document.getElementById('countOnTime').innerText = onTimeCount;
+      document.getElementById('countLate').innerText = lateCount;
+      document.getElementById('countCheckOut').innerText = checkOutCount;
+      document.getElementById('countTotalUsers').innerText = totalRegisteredUsers;
+
+      // 2. กรองเพิ่มตามรอบการสแกน (เข้า/ออก) และช่องค้นหาชื่อ/รหัส สำหรับแสดงในตาราง
+      filteredLogs = baseFiltered.filter(item => {
+        const type = item.scan_type || (item.status === "ออกวิทยาลัย" ? "ออกวิทยาลัย" : "เข้าวิทยาลัย");
+        const matchType = selectedType === "ALL" || type === selectedType;
+        const matchSearch = !keyword ||
+          String(item.user_id).toLowerCase().includes(keyword) ||
+          String(item.full_name).toLowerCase().includes(keyword);
+        return matchType && matchSearch;
+      });
+
+      renderTable(filteredLogs);
+      renderCharts(onTimeCount, lateCount, checkOutCount, baseFiltered);
+    }
+
+    function resetFilters() {
+      setTodayDate();
+      document.getElementById('filterDept').value = "ALL";
+      document.getElementById('filterScanType').value = "ALL";
+      document.getElementById('searchInput').value = "";
+      applyFilters();
+    }
+
+    // แสดงผลตารางประวัติ
+    function renderTable(logs) {
+      const tbody = document.getElementById('logsTableBody');
+      document.getElementById('tableRowCount').innerText = `${logs.length} รายการ`;
+
+      if (logs.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="8" class="text-center py-5 text-muted fs-5">
+              ไม่พบประวัติการสแกนตามเงื่อนไขที่เลือก
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = logs.map(row => {
+        const isOut = row.scan_type === "ออกวิทยาลัย" || row.status === "ออกวิทยาลัย";
+
+        const typeBadge = isOut
+          ? '<span class="badge bg-info text-dark px-3 py-2"><i class="bi bi-box-arrow-right me-1"></i>ออกวิทยาลัย</span>'
+          : '<span class="badge bg-primary px-3 py-2"><i class="bi bi-box-arrow-in-right me-1"></i>เข้าวิทยาลัย</span>';
+
+        let statusBadge = '<span class="badge bg-success">ปกติ</span>';
+        if (row.status === "สาย") {
+          statusBadge = '<span class="badge bg-warning text-dark">สาย</span>';
+        } else if (isOut) {
+          statusBadge = '<span class="badge bg-secondary">บันทึกเวลาออก</span>';
+        }
+
+        return `
+          <tr>
+            <td class="ps-4">${row.scan_date}</td>
+            <td class="fw-bold text-dark">${row.scan_time} น.</td>
+            <td><span class="badge bg-light text-dark border">${row.user_id}</span></td>
+            <td class="fw-semibold">${row.full_name}</td>
+            <td>${row.department}</td>
+            <td>${typeBadge}</td>
+            <td>${statusBadge}</td>
+            <td class="pe-4 text-end text-success fw-bold">${row.match_score}%</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // วาดกราฟ Chart.js (โดนัท + แท่งแยกแผนก)
+    function renderCharts(onTime, late, checkOut, baseLogs) {
+      // 1. กราฟโดนัทสัดส่วนรวม
+      const pieCtx = document.getElementById('summaryPieChart').getContext('2d');
+      if (pieChartInstance) pieChartInstance.destroy();
+
+      pieChartInstance = new Chart(pieCtx, {
+        type: 'doughnut',
+        data: {
+          labels: ['เข้าวิทยาลัย (ปกติ)', 'เข้าวิทยาลัย (สาย)', 'ออกวิทยาลัย'],
+          datasets: [{
+            data: [onTime, late, checkOut],
+            backgroundColor: ['#198754', '#ffc107', '#0dcaf0'],
+            borderWidth: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { font: { family: 'Sarabun', size: 14 } } }
+          }
+        }
+      });
+
+      // 2. กราฟแท่งเปรียบเทียบรายแผนกวิชา
+      const deptMap = {};
+      baseLogs.forEach(item => {
+        const dept = item.department || "ไม่ระบุแผนก";
+        if (!deptMap[dept]) deptMap[dept] = { onTime: 0, late: 0, out: 0 };
+
+        const isOut = item.scan_type === "ออกวิทยาลัย" || item.status === "ออกวิทยาลัย";
+        if (isOut) deptMap[dept].out++;
+        else if (item.status === "สาย") deptMap[dept].late++;
+        else deptMap[dept].onTime++;
+      });
+
+      const deptLabels = Object.keys(deptMap);
+      const onTimeArr = deptLabels.map(d => deptMap[d].onTime);
+      const lateArr = deptLabels.map(d => deptMap[d].late);
+      const outArr = deptLabels.map(d => deptMap[d].out);
+
+      const barCtx = document.getElementById('deptBarChart').getContext('2d');
+      if (barChartInstance) barChartInstance.destroy();
+
+      barChartInstance = new Chart(barCtx, {
+        type: 'bar',
+        data: {
+          labels: deptLabels,
+          datasets: [
+            { label: 'เข้า (ปกติ)', data: onTimeArr, backgroundColor: '#198754', borderRadius: 6 },
+            { label: 'เข้า (สาย)', data: lateArr, backgroundColor: '#ffc107', borderRadius: 6 },
+            { label: 'ออกวิทยาลัย', data: outArr, backgroundColor: '#0dcaf0', borderRadius: 6 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: { beginAtZero: true, ticks: { stepSize: 1 } }
+          },
+          plugins: {
+            legend: { position: 'bottom', labels: { font: { family: 'Sarabun', size: 13 } } }
+          }
+        }
+      });
+    }
+
+    // ส่งออกข้อมูลตารางเป็นไฟล์ CSV เปิดใน Excel ภาษาไทยไม่เพี้ยน
+    function exportToCSV() {
+      if (filteredLogs.length === 0) {
+        Swal.fire('ไม่มีข้อมูล', 'ไม่มีรายการสำหรับส่งออกในเงื่อนไขที่เลือก', 'info');
+        return;
+      }
+
+      const headers = ['วันที่', 'เวลาสแกน', 'รหัสประจำตัว', 'ชื่อ-นามสกุล', 'แผนกวิชา', 'ประเภทการสแกน', 'สถานะ', 'ความแม่นยำ(%)'];
+      const rows = filteredLogs.map(r => {
+        const isOut = r.scan_type === "ออกวิทยาลัย" || r.status === "ออกวิทยาลัย";
+        const typeText = isOut ? "ออกวิทยาลัย" : "เข้าวิทยาลัย";
+        return [
+          r.scan_date,
+          r.scan_time,
+          `"${r.user_id}"`,
+          `"${r.full_name}"`,
+          `"${r.department}"`,
+          typeText,
+          r.status,
+          r.match_score
+        ].join(',');
+      });
+
+      // ใส่ BOM (\uFEFF) เพื่อให้ Excel อ่านภาษาไทยได้ถูกต้อง
+      const csvContent = "\uFEFF" + [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+
+      const link = document.createElement('a');
+      const dateLabel = document.getElementById('filterDate').value || 'all';
+      link.href = url;
+      link.download = `รายงานเข้าออกวิทยาลัย_${dateLabel}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // เริ่มต้นทำงาน
+    setTodayDate();
+    fetchDashboardData(false);
+  </script>
+</body>
+</html>

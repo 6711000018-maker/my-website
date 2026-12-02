@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ระบบสแกนใบหน้าเข้า-ออกวิทยาลัย (TV Kiosk Mode)</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      background-color: #0b0f19;
+      color: #ffffff;
+      font-family: 'Sarabun', sans-serif;
+      height: 100vh;
+      margin: 0;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .tv-header {
+      background: linear-gradient(90deg, #0d253f 0%, #153b64 100%);
+      padding: 12px 24px;
+      border-bottom: 2px solid #1e4d7b;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      height: 70px;
+    }
+    .college-title { font-size: 1.6rem; font-weight: 700; letter-spacing: 0.5px; }
+    .tv-main {
+      flex: 1;
+      display: flex;
+      gap: 20px;
+      padding: 20px;
+      height: calc(100vh - 70px);
+    }
+    .camera-section {
+      flex: 1.45;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      position: relative;
+    }
+    .camera-frame {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 20px;
+      overflow: hidden;
+      background: #000;
+      border: 5px solid #0dcaf0;
+      box-shadow: 0 0 30px rgba(13, 202, 240, 0.25);
+      transition: border-color 0.3s, box-shadow 0.3s;
+    }
+    .camera-frame.scan-success {
+      border-color: #198754;
+      box-shadow: 0 0 45px rgba(25, 135, 84, 0.8);
+    }
+    .camera-frame.scan-unknown {
+      border-color: #dc3545;
+      box-shadow: 0 0 35px rgba(220, 53, 69, 0.6);
+    }
+    video {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+    canvas {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      object-fit: cover;
+    }
+    .camera-banner {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(11, 15, 25, 0.85);
+      backdrop-filter: blur(6px);
+      padding: 10px 30px;
+      border-radius: 50px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      font-size: 1.35rem;
+      font-weight: 600;
+      white-space: nowrap;
+      z-index: 10;
+    }
+    .info-section {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      height: 100%;
+    }
+    .clock-panel {
+      background: #151c2c;
+      border: 1px solid #26314a;
+      border-radius: 16px;
+      padding: 14px 20px;
+      text-align: center;
+    }
+    .tv-date { font-size: 1.15rem; color: #94a3b8; }
+    .tv-time { font-size: 3rem; font-weight: 700; color: #38bdf8; line-height: 1.1; letter-spacing: 2px; }
+    .result-panel {
+      background: #151c2c;
+      border: 2px solid #26314a;
+      border-radius: 16px;
+      padding: 20px;
+      text-align: center;
+      min-height: 220px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      transition: all 0.3s ease;
+    }
+    .result-panel.active-success {
+      background: linear-gradient(145deg, #0f3d28 0%, #145336 100%);
+      border-color: #22c55e;
+      box-shadow: 0 8px 25px rgba(34, 197, 94, 0.3);
+    }
+    .result-status-badge { font-size: 1.25rem; padding: 6px 20px; border-radius: 50px; margin-bottom: 10px; }
+    .result-name { font-size: 2.1rem; font-weight: 700; color: #ffffff; line-height: 1.2; }
+    .result-detail { font-size: 1.3rem; color: #cbd5e1; margin-top: 6px; }
+    .history-panel {
+      flex: 1;
+      background: #151c2c;
+      border: 1px solid #26314a;
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .history-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .history-item {
+      background: #1e273b;
+      border-left: 5px solid #22c55e;
+      border-radius: 10px;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+  </style>
+</head>
+<body>
+
+  <header class="tv-header">
+    <div class="college-title">
+      <i class="bi bi-person-bounding-box text-info me-2"></i>ระบบสแกนใบหน้าเข้า-ออกวิทยาลัย
+    </div>
+    <div class="d-flex align-items-center gap-2">
+      <span id="dbBadge" class="badge bg-warning text-dark fs-6 py-2 px-3">กำลังโหลดฐานข้อมูล...</span>
+      
+      <button class="btn btn-outline-info" onclick="syncFaceDatabase(true, false)" title="อัปเดตฐานข้อมูลใบหน้าทันที">
+        <i class="bi bi-arrow-repeat me-1"></i>ซิงก์ข้อมูล
+      </button>
+      
+      <button class="btn btn-outline-light" onclick="toggleFullScreen()" title="ขยายเต็มจอทีวี">
+        <i class="bi bi-arrows-fullscreen"></i> เต็มจอ
+      </button>
+
+      <!-- ปุ่มเข้าสู่ระบบสำหรับ Admin และผู้บริหาร -->
+      <a href="login.html" class="btn btn-warning fw-bold text-dark ms-1" title="เข้าสู่ระบบสำหรับแอดมินและผู้บริหาร">
+        <i class="bi bi-shield-lock-fill me-1"></i>Admin / ผู้บริหาร
+      </a>
+    </div>
+  </header>
+
+  <main class="tv-main">
+    <section class="camera-section">
+      <div class="camera-frame" id="cameraFrame">
+        <video id="video" autoplay muted playsinline></video>
+        <canvas id="overlay"></canvas>
+        <div class="camera-banner" id="cameraBanner">
+          <span class="spinner-border spinner-border-sm text-info me-2"></span>กำลังเปิดกล้องและระบบ AI...
+        </div>
+      </div>
+    </section>
+
+    <section class="info-section">
+      <div class="clock-panel">
+        <div class="tv-date" id="currentDate">กำลังโหลดวันที่...</div>
+        <div class="tv-time" id="currentTime">00:00:00</div>
+      </div>
+
+      <div class="result-panel" id="resultPanel">
+        <i class="bi bi-person-bounding-box text-secondary" style="font-size: 3.5rem;"></i>
+        <div class="fs-4 text-secondary mt-2">กรุณามองกล้องและกะพริบตาเพื่อบันทึกเวลา</div>
+      </div>
+
+      <div class="history-panel">
+        <div class="fs-5 fw-bold text-info border-bottom border-secondary pb-2 mb-2">
+          <i class="bi bi-clock-history me-2"></i>รายการสแกนล่าสุด
+        </div>
+        <div class="history-list" id="historyList">
+          <div class="text-center text-secondary my-auto fs-5">ยังไม่มีรายการสแกน</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const GAS_URL = "https://script.google.com/macros/s/AKfycbxTWhyj2sIQ1IH2BFSkRT3dwzmmRu8hUAD2z3ShfGcbLZonXOzuvMcoMw8zztof-62u/exec";
+    const MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model";
+    const CACHE_KEY = "college_faces_cache_v1";
+
+    const video = document.getElementById('video');
+    const overlay = document.getElementById('overlay');
+    const cameraFrame = document.getElementById('cameraFrame');
+    const cameraBanner = document.getElementById('cameraBanner');
+    const dbBadge = document.getElementById('dbBadge');
+    const resultPanel = document.getElementById('resultPanel');
+    const historyList = document.getElementById('historyList');
+
+    let faceMatcher = null;
+    let userDirectory = {};
+    let cooldownMap = {};
+    let resetPanelTimer = null;
+    let blinkState = {};
+
+    function getDistance(p1, p2) {
+      return Math.hypot(p1.x - p2.x, p1.y - p2.y);
+    }
+
+    function calculateEAR(eye) {
+      const v1 = getDistance(eye[1], eye[5]);
+      const v2 = getDistance(eye[2], eye[4]);
+      const h = getDistance(eye[0], eye[3]);
+      return (v1 + v2) / (2.0 * h);
+    }
+
+    function checkBlinkLiveness(userId, landmarks) {
+      if (!blinkState[userId]) {
+        blinkState[userId] = { maxEAR: 0, closed: false, verified: false };
+      }
+      if (blinkState[userId].verified) return true;
+
+      const leftEye = landmarks.getLeftEye();
+      const rightEye = landmarks.getRightEye();
+      const avgEAR = (calculateEAR(leftEye) + calculateEAR(rightEye)) / 2.0;
+
+      if (avgEAR > blinkState[userId].maxEAR) {
+        blinkState[userId].maxEAR = avgEAR;
+      }
+
+      const baseline = blinkState[userId].maxEAR;
+
+      if (baseline > 0.20 && avgEAR < baseline * 0.78) {
+        blinkState[userId].closed = true;
+      } else if (blinkState[userId].closed && avgEAR > baseline * 0.88) {
+        blinkState[userId].verified = true;
+        return true;
+      }
+
+      return false;
+    }
+
+    function playSuccessBeep() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(1320, ctx.currentTime + 0.12);
+        gain.gain.setValueAtTime(0.3, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.3);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.3);
+      } catch (e) {}
+    }
+
+    function toggleFullScreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen();
+      }
+    }
+
+    setInterval(() => {
+      const now = new Date();
+      document.getElementById('currentDate').innerText = now.toLocaleDateString('th-TH', {
+        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+      });
+      document.getElementById('currentTime').innerText = now.toLocaleTimeString('th-TH');
+    }, 1000);
+
+    async function initSystem() {
+      try {
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+        ]);
+        await syncFaceDatabase(false, false);
+        startCamera();
+      } catch (err) {
+        cameraBanner.innerHTML = '<span class="text-danger">โหลดโมเดล AI ไม่สำเร็จ กรุณารีเฟรชหน้าจอ</span>';
+      }
+    }
+
+    async function syncFaceDatabase(isManual = false, isSilent = false) {
+      if (!isSilent) {
+        dbBadge.className = "badge bg-warning text-dark fs-6 py-2 px-3";
+        dbBadge.innerText = "กำลังซิงก์ฐานข้อมูล...";
+      }
+
+      let usersData = null;
+
+      try {
+        const res = await fetch(`${GAS_URL}?action=getActiveFaces`);
+        const result = await res.json();
+        if (result.status === 'success') {
+          usersData = result.data;
+          localStorage.setItem(CACHE_KEY, JSON.stringify(usersData));
+        }
+      } catch (err) {
+        const cached = localStorage.getItem(CACHE_KEY);
+        if (cached) usersData = JSON.parse(cached);
+      }
+
+      if (!usersData || usersData.length === 0) {
+        if (!isSilent) {
+          dbBadge.className = "badge bg-danger fs-6 py-2 px-3";
+          dbBadge.innerText = "ไม่พบข้อมูลในระบบ";
+        }
+        return;
+      }
+
+      const labeledDescriptors = [];
+      const newDirectory = {};
+
+      usersData.forEach(u => {
+        try {
+          const parsedArrays = JSON.parse(u.face_descriptor);
+          if (Array.isArray(parsedArrays) && parsedArrays.length > 0) {
+            const float32List = parsedArrays.map(arr => new Float32Array(arr));
+            labeledDescriptors.push(new faceapi.LabeledFaceDescriptors(String(u.user_id), float32List));
+            newDirectory[String(u.user_id)] = u;
+          }
+        } catch (e) {}
+      });
+
+      if (labeledDescriptors.length > 0) {
+        userDirectory = newDirectory;
+        faceMatcher = new faceapi.FaceMatcher(labeledDescriptors, 0.55);
+        dbBadge.className = "badge bg-success fs-6 py-2 px-3";
+        dbBadge.innerText = `พร้อมสแกน (${labeledDescriptors.length} คน)`;
+      }
+
+      if (isManual) {
+        Swal.fire({
+          toast: true, position: 'top-end', icon: 'success',
+          title: `อัปเดตข้อมูล ${labeledDescriptors.length} คนเรียบร้อย`,
+          showConfirmButton: false, timer: 2000
+        });
+      }
+    }
+
+    async function startCamera() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 1280 }, height: { ideal: 720 } }
+        });
+        video.srcObject = stream;
+        cameraBanner.innerHTML = '<i class="bi bi-camera-video-fill text-info me-2"></i>พร้อมสแกน กรุณามองกล้อง';
+      } catch (err) {
+        cameraBanner.innerHTML = '<span class="text-danger">ไม่สามารถเปิดกล้อง Webcam ได้</span>';
+      }
+    }
+
+    video.addEventListener('play', () => {
+      const tinyOptions = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 });
+      let missedFrames = 0;
+
+      async function detectLoop() {
+        if (video.paused || video.ended) return;
+
+        if (faceMatcher) {
+          const displaySize = { width: overlay.clientWidth, height: overlay.clientHeight };
+          if (overlay.width !== displaySize.width || overlay.height !== displaySize.height) {
+            faceapi.matchDimensions(overlay, displaySize);
+          }
+
+          const detection = await faceapi.detectSingleFace(video, tinyOptions)
+            .withFaceLandmarks()
+            .withFaceDescriptor();
+
+          const ctx = overlay.getContext('2d');
+          ctx.clearRect(0, 0, overlay.width, overlay.height);
+
+          if (detection) {
+            missedFrames = 0;
+            const resized = faceapi.resizeResults(detection, displaySize);
+            const bestMatch = faceMatcher.findBestMatch(detection.descriptor);
+
+            const isMatched = bestMatch.label !== 'unknown';
+            const user = isMatched ? userDirectory[bestMatch.label] : null;
+            const userId = user ? String(user.user_id) : null;
+
+            let isLivePerson = false;
+            if (isMatched && user) {
+              isLivePerson = checkBlinkLiveness(userId, detection.landmarks);
+            }
+
+            let boxLabel = "ไม่พบข้อมูลในระบบ";
+            let boxColor = "#ef4444";
+
+            if (isMatched && user) {
+              if (isLivePerson) {
+                boxLabel = `${user.prefix}${user.full_name} ✓`;
+                boxColor = "#22c55e";
+              } else {
+                boxLabel = `${user.prefix}${user.full_name} (กรุณากะพริบตา)`;
+                boxColor = "#f59e0b";
+              }
+            }
+
+            const rawBox = resized.detection.box;
+            const mirroredX = displaySize.width - rawBox.x - rawBox.width;
+            const mirroredBox = new faceapi.Box({
+              x: mirroredX,
+              y: rawBox.y,
+              width: rawBox.width,
+              height: rawBox.height
+            });
+
+            const drawBox = new faceapi.draw.DrawBox(mirroredBox, {
+              label: boxLabel,
+              lineWidth: 3,
+              boxColor: boxColor
+            });
+            drawBox.draw(overlay);
+
+            if (isMatched && user) {
+              if (isLivePerson) {
+                cameraFrame.className = "camera-frame scan-success";
+                cameraBanner.innerHTML = `<i class="bi bi-check-circle-fill text-success me-2"></i>ยืนยันตัวตนสำเร็จ: ${user.prefix}${user.full_name}`;
+                handleMatchedUser(user, bestMatch.distance);
+              } else {
+                cameraFrame.className = "camera-frame";
+                cameraBanner.innerHTML = '<i class="bi bi-eye-fill text-warning me-2"></i>ตรวจพบใบหน้า กรุณากะพริบตา 1 ครั้งเพื่อยืนยันตัวตน';
+              }
+            } else {
+              cameraFrame.className = "camera-frame scan-unknown";
+              cameraBanner.innerHTML = '<i class="bi bi-x-circle-fill text-danger me-2"></i>ไม่พบข้อมูลใบหน้าในระบบ';
+            }
+          } else {
+            missedFrames++;
+            if (missedFrames > 10) {
+              cameraFrame.className = "camera-frame";
+              cameraBanner.innerHTML = '<i class="bi bi-camera-video-fill text-info me-2"></i>พร้อมสแกน กรุณามองกล้อง';
+              blinkState = {};
+            }
+          }
+        }
+
+        requestAnimationFrame(detectLoop);
+      }
+
+      detectLoop();
+    });
+
+    async function handleMatchedUser(user, distance) {
+      const timeObj = new Date();
+      const userId = String(user.user_id);
+
+      const dateKey = timeObj.toLocaleDateString('en-CA');
+      const isEvening = timeObj.getHours() >= 16;
+      const sessionType = isEvening ? "EVENING" : "MORNING";
+      const scanLabel = isEvening ? "ออกวิทยาลัย" : "เข้าวิทยาลัย";
+      const storageKey = `scanned_${dateKey}_${sessionType}_${userId}`;
+
+      if (localStorage.getItem(storageKey)) {
+        if (cooldownMap[userId] !== sessionType) {
+          cooldownMap[userId] = sessionType;
+          resultPanel.className = "result-panel";
+          resultPanel.innerHTML = `
+            <span class="badge bg-info text-dark result-status-badge fw-bold">
+              <i class="bi bi-info-circle-fill me-1"></i>สแกน${scanLabel}แล้ว
+            </span>
+            <div class="result-name">${user.prefix}${user.full_name}</div>
+            <div class="result-detail">${isEvening ? 'บันทึกเวลาออกวิทยาลัยเรียบร้อยแล้ว' : 'สามารถสแกนออกวิทยาลัยได้อีกครั้งหลัง 16:00 น.'}</div>
+          `;
+        }
+        return;
+      }
+
+      localStorage.setItem(storageKey, "true");
+      cooldownMap[userId] = sessionType;
+
+      playSuccessBeep();
+
+      const accuracy = Math.round((1 - distance) * 100);
+      const timeStr = timeObj.toLocaleTimeString('th-TH');
+      const isLate = !isEvening && (timeObj.getHours() >= 8 && timeObj.getMinutes() > 0);
+      const statusText = isEvening ? "ออกวิทยาลัย" : (isLate ? "สาย" : "ปกติ");
+
+      resultPanel.className = "result-panel active-success";
+      resultPanel.innerHTML = `
+        <span class="badge ${isLate ? 'bg-warning text-dark' : 'bg-success'} result-status-badge fw-bold">
+          <i class="bi bi-check-circle-fill me-1"></i>บันทึกเวลา${scanLabel}สำเร็จ (${statusText})
+        </span>
+        <div class="result-name">${user.prefix}${user.full_name}</div>
+        <div class="result-detail">รหัส: ${userId} | แผนก${user.department}</div>
+        <div class="fs-5 text-warning fw-bold mt-1">เวลา ${timeStr} น.</div>
+      `;
+
+      clearTimeout(resetPanelTimer);
+      resetPanelTimer = setTimeout(() => {
+        resultPanel.className = "result-panel";
+        resultPanel.innerHTML = `
+          <i class="bi bi-person-bounding-box text-secondary" style="font-size: 3.5rem;"></i>
+          <div class="fs-4 text-secondary mt-2">กรุณามองกล้องและกะพริบตาเพื่อบันทึกเวลา</div>
+        `;
+      }, 5000);
+
+      addHistoryItem(user, `${timeStr} (${scanLabel})`, accuracy);
+
+      try {
+        const res = await fetch(GAS_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: "logScan",
+            user_id: userId,
+            full_name: `${user.prefix}${user.full_name}`,
+            department: user.department,
+            match_score: accuracy
+          })
+        });
+        const result = await res.json();
+        if (result.status === 'duplicate') {
+          Swal.fire({ toast: true, position: 'top-end', icon: 'info', title: result.message, showConfirmButton: false, timer: 3000 });
+        }
+      } catch (err) {
+        localStorage.removeItem(storageKey);
+      }
+    }
+
+    function addHistoryItem(user, timeStr, accuracy) {
+      if (historyList.querySelector('.text-secondary')) {
+        historyList.innerHTML = '';
+      }
+      const item = document.createElement('div');
+      item.className = "history-item";
+      item.innerHTML = `
+        <div>
+          <div class="fs-5 fw-bold text-white">${user.prefix}${user.full_name}</div>
+          <div class="small text-info">${user.user_id} • ${user.department}</div>
+        </div>
+        <div class="text-end">
+          <span class="badge bg-success fs-6">${timeStr}</span>
+          <div class="small text-secondary mt-1">แม่นยำ ${accuracy}%</div>
+        </div>
+      `;
+      historyList.prepend(item);
+
+      if (historyList.children.length > 10) {
+        historyList.removeChild(historyList.lastChild);
+      }
+    }
+
+    setInterval(() => {
+      syncFaceDatabase(false, true);
+    }, 30000);
+
+    initSystem();
+  </script>
+</body>
+</html>
