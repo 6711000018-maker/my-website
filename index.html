@@ -24,20 +24,20 @@
     }
     .tv-header {
       background: linear-gradient(90deg, #0d253f 0%, #153b64 100%);
-      padding: 12px 24px;
+      padding: 10px 20px;
       border-bottom: 2px solid #1e4d7b;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      height: 70px;
+      height: 68px;
     }
-    .college-title { font-size: 1.6rem; font-weight: 700; letter-spacing: 0.5px; }
+    .college-title { font-size: 1.5rem; font-weight: 700; letter-spacing: 0.5px; }
     .tv-main {
       flex: 1;
       display: flex;
       gap: 20px;
-      padding: 20px;
-      height: calc(100vh - 70px);
+      padding: 18px;
+      height: calc(100vh - 68px);
     }
     .camera-section {
       flex: 1.45;
@@ -66,30 +66,48 @@
       border-color: #dc3545;
       box-shadow: 0 0 35px rgba(220, 53, 69, 0.6);
     }
-    video {
-      position: absolute;
-      top: 0; left: 0;
-      width: 100%; height: 100%;
-      object-fit: cover;
-      transform: scaleX(-1);
-    }
-    canvas {
+    /* แสดงผลภาพที่ผ่านการซูมและปรับแสงแล้ว */
+    #processedCanvas {
       position: absolute;
       top: 0; left: 0;
       width: 100%; height: 100%;
       object-fit: cover;
     }
+    /* กรอบตรวจจับใบหน้าซ้อนทับด้านบน */
+    #overlay {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      object-fit: cover;
+      pointer-events: none;
+    }
+    /* แผงควบคุมกล้องแบบลอยตัว (ซ่อน/เปิดได้) */
+    .cam-control-panel {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(8px);
+      border: 1px solid #38bdf8;
+      border-radius: 14px;
+      padding: 14px 18px;
+      width: 280px;
+      z-index: 20;
+      display: none;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.6);
+    }
+    .cam-control-panel.show { display: block; }
     .camera-banner {
       position: absolute;
-      bottom: 20px;
+      bottom: 18px;
       left: 50%;
       transform: translateX(-50%);
       background: rgba(11, 15, 25, 0.85);
       backdrop-filter: blur(6px);
-      padding: 10px 30px;
+      padding: 10px 28px;
       border-radius: 50px;
       border: 1px solid rgba(255, 255, 255, 0.2);
-      font-size: 1.35rem;
+      font-size: 1.3rem;
       font-weight: 600;
       white-space: nowrap;
       z-index: 10;
@@ -168,16 +186,20 @@
     <div class="d-flex align-items-center gap-2">
       <span id="dbBadge" class="badge bg-warning text-dark fs-6 py-2 px-3">กำลังโหลดฐานข้อมูล...</span>
       
+      <!-- ปุ่มเปิดแผงปรับกล้อง (ซูม / แสง / ตำแหน่งภาพ) -->
+      <button class="btn btn-info fw-bold text-dark" onclick="toggleCamControl()" title="ปรับซูมและความสว่างกล้อง">
+        <i class="bi bi-sliders me-1"></i>ปรับกล้อง
+      </button>
+
       <button class="btn btn-outline-info" onclick="syncFaceDatabase(true, false)" title="อัปเดตฐานข้อมูลใบหน้าทันที">
-        <i class="bi bi-arrow-repeat me-1"></i>ซิงก์ข้อมูล
+        <i class="bi bi-arrow-repeat"></i> ซิงก์
       </button>
       
       <button class="btn btn-outline-light" onclick="toggleFullScreen()" title="ขยายเต็มจอทีวี">
         <i class="bi bi-arrows-fullscreen"></i> เต็มจอ
       </button>
 
-      <!-- ปุ่มเข้าสู่ระบบสำหรับ Admin และผู้บริหาร -->
-      <a href="login.html" class="btn btn-warning fw-bold text-dark ms-1" title="เข้าสู่ระบบสำหรับแอดมินและผู้บริหาร">
+      <a href="login.html" class="btn btn-warning fw-bold text-dark ms-1">
         <i class="bi bi-shield-lock-fill me-1"></i>Admin / ผู้บริหาร
       </a>
     </div>
@@ -186,8 +208,48 @@
   <main class="tv-main">
     <section class="camera-section">
       <div class="camera-frame" id="cameraFrame">
-        <video id="video" autoplay muted playsinline></video>
+        <!-- วิดีโอดิบซ่อนไว้เบื้องหลังเพื่อประมวลผลซูมและแสง -->
+        <video id="video" autoplay muted playsinline style="display:none;"></video>
+        <canvas id="processedCanvas"></canvas>
         <canvas id="overlay"></canvas>
+
+        <!-- แผงควบคุมกล้อง (ซูม / เลื่อนขึ้นลง / เพิ่มความสว่าง) -->
+        <div class="cam-control-panel" id="camControlPanel">
+          <div class="d-flex justify-content-between align-items-center border-bottom border-secondary pb-2 mb-2">
+            <span class="fw-bold text-info"><i class="bi bi-camera-video me-1"></i>ตั้งค่ามุมและแสงกล้อง</span>
+            <button class="btn-close btn-close-white btn-sm" onclick="toggleCamControl()"></button>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small mb-0 d-flex justify-content-between">
+              <span>ซูมขยายใบหน้า (Zoom)</span>
+              <span class="text-warning fw-bold" id="zoomValText">1.5x</span>
+            </label>
+            <input type="range" class="form-range" id="zoomSlider" min="1.0" max="2.5" step="0.1" value="1.5" oninput="updateCamSettings()">
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small mb-0 d-flex justify-content-between">
+              <span>เลื่อนกรอบภาพขึ้น-ลง (Pan Y)</span>
+              <span class="text-warning fw-bold" id="panYValText">+15%</span>
+            </label>
+            <input type="range" class="form-range" id="panYSlider" min="-40" max="40" step="5" value="15" oninput="updateCamSettings()">
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label small mb-0 d-flex justify-content-between">
+              <span>เพิ่มความสว่างใบหน้า (แก้ย้อนแสง)</span>
+              <span class="text-warning fw-bold" id="brightValText">125%</span>
+            </label>
+            <input type="range" class="form-range" id="brightSlider" min="80" max="180" step="5" value="125" oninput="updateCamSettings()">
+          </div>
+
+          <div class="d-flex gap-2">
+            <button class="btn btn-outline-light btn-sm w-50" onclick="resetCamSettings()">คืนค่าเริ่มต้น</button>
+            <button class="btn btn-success btn-sm w-50 fw-bold" onclick="toggleCamControl()">บันทึกและปิด</button>
+          </div>
+        </div>
+
         <div class="camera-banner" id="cameraBanner">
           <span class="spinner-border spinner-border-sm text-info me-2"></span>กำลังเปิดกล้องและระบบ AI...
         </div>
@@ -220,8 +282,11 @@
     const GAS_URL = "https://script.google.com/macros/s/AKfycbxTWhyj2sIQ1IH2BFSkRT3dwzmmRu8hUAD2z3ShfGcbLZonXOzuvMcoMw8zztof-62u/exec";
     const MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model";
     const CACHE_KEY = "college_faces_cache_v1";
+    const CAM_SETTINGS_KEY = "college_cam_settings_v1";
 
     const video = document.getElementById('video');
+    const processedCanvas = document.getElementById('processedCanvas');
+    const pCtx = processedCanvas.getContext('2d');
     const overlay = document.getElementById('overlay');
     const cameraFrame = document.getElementById('cameraFrame');
     const cameraBanner = document.getElementById('cameraBanner');
@@ -234,6 +299,83 @@
     let cooldownMap = {};
     let resetPanelTimer = null;
     let blinkState = {};
+
+    // ค่าตั้งต้นของกล้อง (ซูม 1.5x, เลื่อนลงล่าง +15% เพื่อจับช่วงใบหน้าคนยืน, เพิ่มความสว่าง 125%)
+    let camSettings = {
+      zoom: 1.5,
+      panY: 15,
+      brightness: 125
+    };
+
+    function loadCamSettings() {
+      const saved = localStorage.getItem(CAM_SETTINGS_KEY);
+      if (saved) {
+        try { camSettings = JSON.parse(saved); } catch (e) {}
+      }
+      document.getElementById('zoomSlider').value = camSettings.zoom;
+      document.getElementById('panYSlider').value = camSettings.panY;
+      document.getElementById('brightSlider').value = camSettings.brightness;
+      updateCamLabels();
+    }
+
+    function updateCamLabels() {
+      document.getElementById('zoomValText').innerText = `${Number(camSettings.zoom).toFixed(1)}x`;
+      document.getElementById('panYValText').innerText = `${camSettings.panY > 0 ? '+' : ''}${camSettings.panY}%`;
+      document.getElementById('brightValText').innerText = `${camSettings.brightness}%`;
+    }
+
+    function updateCamSettings() {
+      camSettings.zoom = parseFloat(document.getElementById('zoomSlider').value);
+      camSettings.panY = parseInt(document.getElementById('panYSlider').value, 10);
+      camSettings.brightness = parseInt(document.getElementById('brightSlider').value, 10);
+      updateCamLabels();
+      localStorage.setItem(CAM_SETTINGS_KEY, JSON.stringify(camSettings));
+    }
+
+    function resetCamSettings() {
+      camSettings = { zoom: 1.0, panY: 0, brightness: 100 };
+      document.getElementById('zoomSlider').value = 1.0;
+      document.getElementById('panYSlider').value = 0;
+      document.getElementById('brightSlider').value = 100;
+      updateCamLabels();
+      localStorage.setItem(CAM_SETTINGS_KEY, JSON.stringify(camSettings));
+    }
+
+    function toggleCamControl() {
+      document.getElementById('camControlPanel').classList.toggle('show');
+    }
+
+    // วาดภาพจากกล้องลงบน processedCanvas พร้อมกลับด้านกระจก + ซูม + ปรับแสง
+    function renderProcessedVideoFrame() {
+      if (video.readyState < 2) return;
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      if (!vw || !vh) return;
+
+      if (processedCanvas.width !== vw || processedCanvas.height !== vh) {
+        processedCanvas.width = vw;
+        processedCanvas.height = vh;
+      }
+
+      const zoom = camSettings.zoom;
+      const cropW = vw / zoom;
+      const cropH = vh / zoom;
+      const cropX = (vw - cropW) / 2;
+
+      // คำนวณการเลื่อนกรอบภาพขึ้น-ลง (Pan Y)
+      const maxOffsetY = (vh - cropH) / 2;
+      let cropY = maxOffsetY + (camSettings.panY / 100) * vh;
+      cropY = Math.max(0, Math.min(vh - cropH, cropY));
+
+      pCtx.save();
+      // ปรับความสว่างและคอนทราสต์สู้แสงย้อนด้านหลัง
+      pCtx.filter = `brightness(${camSettings.brightness}%) contrast(112%)`;
+      // กลับด้านซ้าย-ขวา (Mirror)
+      pCtx.translate(vw, 0);
+      pCtx.scale(-1, 1);
+      pCtx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, vw, vh);
+      pCtx.restore();
+    }
 
     function getDistance(p1, p2) {
       return Math.hypot(p1.x - p2.x, p1.y - p2.y);
@@ -262,9 +404,10 @@
 
       const baseline = blinkState[userId].maxEAR;
 
-      if (baseline > 0.20 && avgEAR < baseline * 0.78) {
+      // ผ่อนปรนเกณฑ์การกะพริบตาให้จับติดง่ายขึ้นสำหรับกล้องทีวีระยะไกล
+      if (baseline > 0.18 && avgEAR < baseline * 0.83) {
         blinkState[userId].closed = true;
-      } else if (blinkState[userId].closed && avgEAR > baseline * 0.88) {
+      } else if (blinkState[userId].closed && avgEAR > baseline * 0.89) {
         blinkState[userId].verified = true;
         return true;
       }
@@ -306,6 +449,7 @@
     }, 1000);
 
     async function initSystem() {
+      loadCamSettings();
       try {
         await Promise.all([
           faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
@@ -363,7 +507,8 @@
 
       if (labeledDescriptors.length > 0) {
         userDirectory = newDirectory;
-        faceMatcher = new faceapi.FaceMatcher(labeledDescriptors, 0.55);
+        // ปรับค่า threshold เป็น 0.60 เพื่อรองรับมุมก้มของกล้องทีวี
+        faceMatcher = new faceapi.FaceMatcher(labeledDescriptors, 0.60);
         dbBadge.className = "badge bg-success fs-6 py-2 px-3";
         dbBadge.innerText = `พร้อมสแกน (${labeledDescriptors.length} คน)`;
       }
@@ -379,8 +524,9 @@
 
     async function startCamera() {
       try {
+        // ขอความละเอียด Full HD (1080p) เพื่อให้ซูมภาพแล้วใบหน้ายังคมชัด
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 1280 }, height: { ideal: 720 } }
+          video: { width: { ideal: 1920 }, height: { ideal: 1080 } }
         });
         video.srcObject = stream;
         cameraBanner.innerHTML = '<i class="bi bi-camera-video-fill text-info me-2"></i>พร้อมสแกน กรุณามองกล้อง';
@@ -390,19 +536,24 @@
     }
 
     video.addEventListener('play', () => {
-      const tinyOptions = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 });
+      // เพิ่ม inputSize เป็น 416 เพื่อให้จับใบหน้าระยะไกลได้แม่นยำขึ้น
+      const tinyOptions = new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.45 });
       let missedFrames = 0;
 
       async function detectLoop() {
         if (video.paused || video.ended) return;
 
-        if (faceMatcher) {
+        // อัปเดตภาพที่ซูมและปรับแสงแล้วลงบน Canvas ก่อนให้ AI ตรวจจับ
+        renderProcessedVideoFrame();
+
+        if (faceMatcher && processedCanvas.width > 0) {
           const displaySize = { width: overlay.clientWidth, height: overlay.clientHeight };
           if (overlay.width !== displaySize.width || overlay.height !== displaySize.height) {
             faceapi.matchDimensions(overlay, displaySize);
           }
 
-          const detection = await faceapi.detectSingleFace(video, tinyOptions)
+          // ให้ AI ตรวจจับใบหน้าจากภาพที่ซูมและปรับแสงแล้ว (processedCanvas)
+          const detection = await faceapi.detectSingleFace(processedCanvas, tinyOptions)
             .withFaceLandmarks()
             .withFaceDescriptor();
 
@@ -436,16 +587,8 @@
               }
             }
 
-            const rawBox = resized.detection.box;
-            const mirroredX = displaySize.width - rawBox.x - rawBox.width;
-            const mirroredBox = new faceapi.Box({
-              x: mirroredX,
-              y: rawBox.y,
-              width: rawBox.width,
-              height: rawBox.height
-            });
-
-            const drawBox = new faceapi.draw.DrawBox(mirroredBox, {
+            // processedCanvas กลับด้านกระจกมาแล้ว จึงวาดกรอบตามพิกัดจริงได้ทันที
+            const drawBox = new faceapi.draw.DrawBox(resized.detection.box, {
               label: boxLabel,
               lineWidth: 3,
               boxColor: boxColor
